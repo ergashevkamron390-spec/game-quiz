@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>QuizBattle</title>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(circle at 50% 0,#7b3fe4,#25076b 70%);color:#fff;font:600 18px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:40rem;margin:auto;padding:1rem;text-align:center;perspective:900px}
+#app{animation:in .5s}
+@keyframes in{from{transform:rotateX(-35deg) translateY(40px);opacity:0}}
+h1{font-size:2.6rem;text-shadow:0 2px #c9b6ff,0 4px #9d7bea,0 7px #4b1fa8,0 14px 20px #0007}
+input,textarea,button{font:inherit;width:100%;border:0;border-radius:14px;padding:.9rem;margin:.4rem 0}
+input,textarea{color:#1a0b45;background:#fff}
+button{background:#fff;color:#25076b;box-shadow:0 7px 0 #0006,inset 0 2px #fff8;cursor:pointer;transition:transform .08s}
+button:active{transform:translateY(6px);box-shadow:0 1px 0 #0006}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:12px;transform:rotateX(8deg)}
+.g button{color:#fff;min-height:6.5rem;margin:0}
+.dim{opacity:.25}
+.pin{font-size:3.2rem;letter-spacing:.15em}
+.tag{display:inline-block;background:#fff2;border-radius:12px;padding:.5rem .8rem;margin:4px;animation:in .4s}
+.pod{display:flex;align-items:flex-end;gap:8px;transform:rotateX(10deg)}
+.pod div{flex:1;background:linear-gradient(#ffd84d,#c58a00);color:#241000;border-radius:12px 12px 0 0;box-shadow:0 10px 0 #7a5500;padding:.6rem;overflow-wrap:anywhere;animation:in .8s}
+#m{position:fixed;right:10px;bottom:10px;width:auto}
+nav,.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tab,.cat{background:#ffffff26;color:#fff}.tab.on,.cat.on{background:#ffd84d;color:#241000}
+.card{background:#ffffff1f;border:1px solid #fff4;border-radius:22px;padding:1rem;margin-top:14px;box-shadow:0 20px 40px #0006}
+.go{background:linear-gradient(#4ef08a,#12a552);color:#04260f}
+details{text-align:left;margin:.7rem 0}summary{cursor:pointer;padding:.5rem}
+body::before,body::after{content:"";position:fixed;width:120px;height:120px;border-radius:28px;background:linear-gradient(135deg,#ff5fa2,#7b3fe4);z-index:-1;opacity:.5;animation:spin 14s linear infinite;top:8%;left:-30px}
+body::after{top:auto;left:auto;bottom:10%;right:-30px;background:linear-gradient(135deg,#35d0ff,#3b4fe4)}
+@keyframes spin{to{transform:rotate3d(1,1,1,360deg)}}
+@media(prefers-reduced-motion:reduce){*,body::before,body::after{animation:none!important}}
+</style></head><body><main><div id="app"></div></main><button id="m">🔊</button>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
+const C=["#e21b3c","#1368ce","#c98a00","#26890c"],S=["▲","◆","●","■"];
+let mute=false,ac,timer,peer,conn,isHost,players={},Q,n=-1,state={},deadline,hostTimer,me="host",picked;
+function tone(f,d=.15,w="square",at=0){if(mute||!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.type=w;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}
+const tune=a=>a.forEach((f,i)=>tone(f,.22,"triangle",i*.12));
+document.addEventListener("click",()=>{ac=ac||new AudioContext();ac.resume();tone(500,.05)});
+$("#m").onclick=()=>{mute=!mute;$("#m").textContent=mute?"🔇":"🔊"};
+const view=h=>{const a=$("#app");a.style.animation="none";a.offsetWidth;a.style.animation="";a.innerHTML=h};
+const BANK={"🔢 Matematika":`7 × 8 = ?|56|54|64|48
+15 + 27 = ?|42|32|41|52
+144 ning kvadrat ildizi?|12|14|11|16
+Uchburchak burchaklari yig'indisi?|180°|90°|360°|270°
+100 ning 25 foizi?|25|20|40|75
+9² = ?|81|18|72|99`,
+"🌍 Geografiya":`O'zbekiston poytaxti?|Toshkent|Samarqand|Buxoro|Xiva
+Eng katta okean?|Tinch|Atlantika|Hind|Shimoliy Muz
+Eng katta materik?|Osiyo|Afrika|Antarktida|Yevropa
+Yaponiya poytaxti?|Tokio|Seul|Pekin|Bangkok
+Eng baland cho'qqi?|Everest|Elbrus|Kilimanjaro|Monblan
+Fransiya poytaxti?|Parij|London|Rim|Berlin`,
+"🔬 Fan":`Eng katta sayyora?|Yupiter|Mars|Yer|Venera
+Suv formulasi?|H₂O|CO₂|O₂|NaCl
+O'simliklar qaysi gazni yutadi?|CO₂|O₂|Azot|Geliy
+Kamalakda nechta rang?|7|5|6|9
+Qizil sayyora qaysi?|Mars|Venera|Saturn|Merkuriy
+Oltinning kimyoviy belgisi?|Au|Ag|Fe|Cu`,
+"💻 IT":`HTML nima uchun?|Sahifa tuzilishi|Ma'lumot bazasi|Antivirus|Rasm tahriri
+CSS nimaga javob beradi?|Ko'rinish|Server|Baza|Tarmoq
+1 bayt necha bit?|8|4|16|10
+Qaysi biri dasturlash tili?|Python|HTTP|HTML|Wi-Fi
+SQL nima bilan ishlaydi?|Ma'lumotlar bazasi|Video|Ovoz|Dizayn
+Git nima?|Versiya nazorati|Brauzer|Antivirus|Protsessor`};
+const preview=!/^https?:$/.test(location.protocol)||/claude|anthropic/.test(location.hostname)||window!==window.top;
+function home(){view(`<h1>⚡ QuizBattle</h1><input id="nm" maxlength="15" placeholder="Ismingiz">
+<nav><button class="tab on" data-t="p1">🎮 Kirish</button><button class="tab" data-t="p2">👑 O'yin ochish</button></nav>
+<section id="p1" class="card"><input id="pn" inputmode="numeric" maxlength="6" placeholder="6 xonali PIN"><button class="go" id="j">O'yinga kirish</button></section>
+<section id="p2" class="card" hidden><p>Tayyor bo'limni tanlang</p><div class="two">${Object.keys(BANK).map(k=>`<button class="cat">${k}</button>`).join("")}</div>
+<details><summary>✨ AI bilan savol tuzish</summary><input id="tp" maxlength="100" placeholder="Mavzu"><input id="ct" type="number" min="3" max="20" value="10" aria-label="Savollar soni"><button id="ai">AI savol tuzsin</button></details>
+<details><summary>✏️ Savollarni ko'rish va o'zgartirish</summary><textarea id="qs" rows="6">${Object.values(BANK)[0]}</textarea></details>
+<button class="go" id="h">O'yin ochish</button></section><p id="e" role="status"></p>${preview?`<p class="card">⚠️ Bu sinov oynasi: AI va onlayn o'yin bu yerda ishlamaydi. Faylni GitHub Pages havolasi orqali oching.</p>`:""}`);
+const all=s=>[...document.querySelectorAll(s)];
+all(".tab").forEach(b=>b.onclick=()=>{all(".tab").forEach(x=>x.classList.toggle("on",x===b));all(".card").forEach(c=>c.hidden=c.id!==b.dataset.t)});
+all(".cat").forEach(b=>b.onclick=()=>{$("#qs").value=BANK[b.textContent];all(".cat").forEach(x=>x.classList.toggle("on",x===b));err(b.textContent+" tanlandi")});
+$("#j").onclick=join;$("#h").onclick=host;$("#ai").onclick=ai;try{$("#ky").value=localStorage.getItem("gk")||""}catch(e){}}
+async function ai(){
+const topic=$("#tp").value.trim().slice(0,100),ct=Math.min(20,Math.max(3,+$("#ct").value||10)),b=$("#ai"),box=$("#qs");
+if(!topic)return err("Mavzuni yozing");
+b.disabled=true;
+const prompt=`"${topic}" mavzusida o'zbek tilida (lotin) ${ct} ta aniq test savoli tuz. Faqat JSON massiv qaytar, boshqa hech narsa yozma: [{"q":"savol","c":"to'g'ri javob","w":["xato","xato","xato"]}]`;
+const clean=v=>String(v).replace(/[|\n]/g," ").trim();
+let ok=false,why="";
+for(let i=1;i<=3&&!ok;i++){
+err(`AI savol tuzmoqda (${i}-urinish)...`);
+let t;
+try{
+const r=await Promise.race([fetch("https://text.pollinations.ai/"+encodeURIComponent(prompt)+"?seed="+Math.floor(Math.random()*1e6)),new Promise((_,no)=>t=setTimeout(()=>no(new Error("vaqt tugadi")),45000))]);
+if(!r.ok)throw new Error("server "+r.status);
+const x=await r.text(),arr=JSON.parse(x.slice(x.indexOf("["),x.lastIndexOf("]")+1));
+const rows=arr.filter(x=>x.q&&x.c&&x.w&&x.w.length===3).map(x=>[x.q,x.c,...x.w].map(clean).join("|"));
+if(!rows.length)throw new Error("bo'sh javob");
+box.value=rows.join("\n");ok=true;err(rows.length+" ta savol tayyor. Tekshirib, O'yin ochishni bosing")}
+catch(e){why=e.message;if(i<3)await new Promise(f=>setTimeout(f,16000))}
+clearTimeout(t)}
+if(!ok)err("AI hozir javob bermadi ("+why+"). Tayyor bo'limlardan birini tanlang");
+b.disabled=false}
+const err=t=>{const e=$("#e");if(e)e.textContent=t;else alert(t)};
+const name=()=>$("#nm").value.trim().slice(0,15);
+function host(){
+if(!window.Peer)return err("Internetni tekshirib, sahifani yangilang");
+Q=$("#qs").value.split("\n").map(l=>l.split("|").map(x=>x.trim())).filter(a=>a.length===5&&a.every(Boolean));
+if(!name()||!Q.length)return err("Ism va kamida 1 ta to'g'ri yozilgan savol kerak");
+isHost=true;const pin=String(Math.floor(100000+Math.random()*900000));players={host:{name:name(),s:0}};err("Ochilmoqda...");
+peer=new Peer("quizbattle-uz-"+pin);
+$("#h").disabled=true;
+const fail=why=>{if(state.t)return;peer.destroy();const b=$("#h");if(b)b.disabled=false;err("Onlayn serverga ulanmadi ("+why+"). Wi-Fi yoki boshqa internetda, Chrome'da qayta urinib ko'ring")};
+const wait=setTimeout(()=>fail("vaqt tugadi"),12000);
+peer.on("open",()=>{clearTimeout(wait);state={t:"lobby",pin};send()});
+peer.on("error",e=>{clearTimeout(wait);fail(e.type)});
+peer.on("connection",c=>{c.on("data",d=>{
+if(d.t==="join"){let p=players[d.id];if(!p){if(state.t!=="lobby")return c.send({t:"no"});p=players[d.id]={name:String(d.name).slice(0,15),s:0}}p.c=c;c.pid=d.id;send()}
+if(d.t==="ans"&&c.pid)take(c.pid,d.i)})})}
+function join(){
+if(!window.Peer)return err("Internetni tekshirib, sahifani yangilang");
+const nm=name(),pin=$("#pn").value.trim();if(!nm||!/^\d{6}$/.test(pin))return err("Ism va 6 xonali PIN yozing");
+me=Math.random().toString(36).slice(2);err("Ulanmoqda...");peer=new Peer();
+const link=()=>{conn=peer.connect("quizbattle-uz-"+pin,{reliable:true});
+conn.on("open",()=>conn.send({t:"join",id:me,name:nm}));
+conn.on("data",d=>d.t==="no"?err("O'yin boshlanib bo'lgan"):render(d));
+conn.on("close",()=>{if(state.t!=="end"){view("<h2>Qayta ulanmoqda...</h2>");setTimeout(link,2000)}})};
+peer.on("open",link);peer.on("error",()=>err("O'yin topilmadi yoki internet uzildi"))}
+function send(){
+const m={...state,list:Object.entries(players).map(([id,p])=>({id,name:p.name,s:p.s,got:p.got,done:p.a===n})).sort((a,b)=>b.s-a.s),left:deadline-Date.now()};
+Object.values(players).forEach(p=>p.c&&p.c.open&&p.c.send(m));render(m)}
+function next(){n++;if(n>=Q.length){state={t:"end"};return send()}
+const q=Q[n],o=q.slice(1).map(v=>[Math.random(),v]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+Object.values(players).forEach(p=>p.got=0);deadline=Date.now()+20000;
+state={t:"q",n,total:Q.length,q:q[0],o,pin:state.pin};state.key=undefined;hostTimer=setTimeout(reveal,20000);send()}
+function take(id,i){const p=players[id];if(state.t!=="q"||p.a===n||Date.now()>deadline)return;p.a=n;
+const ok=state.o[i]===Q[n][1];p.k=ok?(p.k||0)+1:0;p.pend=ok?500+Math.round((deadline-Date.now())/40)+Math.min(p.k-1,5)*100:0;
+if(Object.values(players).every(x=>x.a===n||(x.c&&!x.c.open)))reveal();else send()}
+function reveal(){clearTimeout(hostTimer);Object.values(players).forEach(p=>{p.got=p.a===n?p.pend:0;p.s+=p.got});state={...state,t:"r",key:state.o.indexOf(Q[n][1])};send()}
+function choose(i){picked={n:state.n,i};tone(700);if(isHost)return take("host",i);conn.send({t:"ans",i});render(state)}
+function render(m){
+const prev=state.t+state.n;state=isHost?state:m;const changed=isHost?render.last!==m.t+m.n:prev!==m.t+m.n;render.last=m.t+m.n;
+const mine=m.list.find(p=>p.id===me)||{s:0};
+if(changed){clearInterval(timer);if(m.t==="q"){tune([392,523,659]);let left=Math.ceil(m.left/1000);render.left=left;timer=setInterval(()=>{left=Math.max(0,left-1);render.left=left;const e=$("#t");if(e)e.textContent=left;if(left&&left<=5)tone(900,.08)},1000)}
+if(m.t==="r")mine.got?tune([523,659,784,1047]):tune([300,220,150]);if(m.t==="end")tune([523,523,523,698,880,1047])}
+const hb=t=>isHost?`<button id="go">${t}</button>`:"";
+if(m.t==="lobby"){view(`<p>PIN</p><h1 class="pin">${m.pin}</h1><p>${m.list.length} o'yinchi</p>${m.list.map(p=>`<span class="tag">${esc(p.name)}</span>`).join("")}${hb("Boshlash")}`);tone(880,.1,"sine")}
+else if(m.t==="end"){const t=m.list;view(`<h1>G'oliblar</h1><div class="pod">${[1,0,2].filter(i=>t[i]).map(i=>`<div style="height:${[220,170,135][i]}px">${["🥇","🥈","🥉"][i]}<br>${esc(t[i].name)}<br>${t[i].s}</div>`).join("")}</div>${t.slice(3).map((p,i)=>`<p>${i+4}. ${esc(p.name)}: ${p.s}</p>`).join("")}<button onclick="location.reload()">Bosh sahifa</button>`)}
+else{const sel=picked&&picked.n===m.n?picked.i:-1,r=m.t==="r";
+view(`<p>${m.n+1}/${m.total} ${r?"":`⏱ <span id="t">${render.left}</span>`}</p><h2>${esc(m.q)}</h2><div class="g">${m.o.map((a,i)=>`<button data-i="${i}" style="background:${C[i]}" class="${(r&&i!==m.key)||(!r&&sel>=0&&sel!==i)?"dim":""}" ${r||sel>=0?"disabled":""}>${S[i]} ${esc(a)}</button>`).join("")}</div>
+${r?`<h2>${mine.got?"To'g'ri! +"+mine.got:"Bu safar bo'lmadi"}</h2>${m.list.slice(0,5).map((p,i)=>`<p>${i+1}. ${esc(p.name)}: ${p.s}</p>`).join("")}${hb("Keyingisi")}`:`<p>${m.list.filter(p=>p.done).length}/${m.list.length} javob berdi</p>`}`);
+document.querySelectorAll(".g button").forEach(b=>b.onclick=()=>choose(+b.dataset.i))}
+const g=$("#go");if(g)g.onclick=next}
+home();
+</script></body></html>
